@@ -1,0 +1,405 @@
+local P=game:GetService("Players")
+local R=game:GetService("RunService")
+local T=game:GetService("TweenService")
+local W=game:GetService("Workspace")
+local LP=P.LocalPlayer
+local PG=LP:WaitForChild("PlayerGui")
+
+local Rayfield
+for _,u in ipairs({"https://sirius.menu/rayfield","https://raw.githubusercontent.com/shlexware/Rayfield/main/source"}) do
+ local ok,s=pcall(function() return game:HttpGet(u) end)
+ if ok and type(s)=="string" and #s>500 then
+  s=s:gsub('game:GetService%("CoreGui"%)','game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")')
+  s=s:gsub('game%.CoreGui','game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")')
+  local ok2,r=pcall(function() return loadstring(s)() end)
+  if ok2 and r then Rayfield=r break end
+ end
+end
+
+local St={Inf=false,Blue=false,Red=false,Skin=false,Speed=false}
+local getRoot=function() local c=LP.Character return c and c:FindFirstChild("HumanoidRootPart") end
+local getHum=function() local c=LP.Character return c and c:FindFirstChildOfClass("Humanoid") end
+
+local function sfx(f1,f2,d,v)
+ local s=Instance.new("Sound")
+ s.SoundId="rbxasset://sounds/electronicpingshort.wav"
+ s.Volume=v or 1
+ s.PlaybackSpeed=(f1 or 1)/math.max(0.1,(f2 or 1))
+ s.Parent=W
+ s:Play()
+ task.delay(d or 1,function() if s then s:Destroy() end end)
+end
+
+local function fx(sz,col,mat,tr,sh,par)
+ local p=Instance.new("Part")
+ p.Anchored=true p.CanCollide=false p.CanQuery=false p.CanTouch=false p.Massless=true
+ p.Size=sz p.Color=col p.Material=mat or Enum.Material.Neon p.Transparency=tr or 0
+ if sh then p.Shape=sh end
+ p.Parent=par or W
+ return p
+end
+
+local rigFolder,rigConn,armState=nil,nil,"idle"
+
+local function saveJ()
+ local c=LP.Character if not c then return end
+ for _,n in ipairs({"RightUpperArm","LeftUpperArm","Right Arm","Left Arm"}) do
+  local p=c:FindFirstChild(n)
+  local j=p and (p:FindFirstChild("RightShoulder") or p:FindFirstChild("LeftShoulder"))
+  if j and j:GetAttribute("C0P")==nil then
+   j:SetAttribute("C0P",j.C0.Position)
+   j:SetAttribute("C0R",j.C0-j.C0.Position)
+  end
+ end
+end
+
+local function resJ()
+ local c=LP.Character if not c then return end
+ for _,n in ipairs({"RightUpperArm","LeftUpperArm","Right Arm","Left Arm"}) do
+  local p=c:FindFirstChild(n)
+  local j=p and (p:FindFirstChild("RightShoulder") or p:FindFirstChild("LeftShoulder"))
+  if j then
+   local pos,rot=j:GetAttribute("C0P"),j:GetAttribute("C0R")
+   if pos and rot then j.C0=CFrame.new(pos)*rot end
+  end
+ end
+end
+
+local function pose()
+ local c=LP.Character if not c then return end
+ local ra=c:FindFirstChild("RightUpperArm") or c:FindFirstChild("Right Arm")
+ local la=c:FindFirstChild("LeftUpperArm") or c:FindFirstChild("Left Arm")
+ if not ra or not la then return end
+ local rj,lj=ra:FindFirstChild("RightShoulder"),la:FindFirstChild("LeftShoulder")
+ if not rj or not lj then return end
+ if armState=="infinity" then
+  rj.C0=CFrame.new(0.25,0.55,-0.15)*CFrame.Angles(math.rad(-90),0,math.rad(-20))
+  lj.C0=CFrame.new(-0.5,0.5,0)*CFrame.Angles(math.rad(15),0,math.rad(10))
+ elseif armState=="blue" or armState=="red" then
+  local s=(armState=="blue") and 1 or -1
+  rj.C0=CFrame.new(0.15,0.45,-0.45)*CFrame.Angles(math.rad(-80),math.rad(15*s),0)
+  lj.C0=CFrame.new(-0.15,0.45,-0.45)*CFrame.Angles(math.rad(-80),math.rad(-15*s),0)
+ elseif armState=="purple" then
+  rj.C0=CFrame.new(-0.05,0.45,-0.48)*CFrame.Angles(math.rad(-88),math.rad(-18),0)
+  lj.C0=CFrame.new(0.05,0.45,-0.48)*CFrame.Angles(math.rad(-88),math.rad(18),0)
+ else
+  rj.C0=CFrame.new(0.5,0.5,0)*CFrame.Angles(math.rad(5),0,math.rad(5))
+  lj.C0=CFrame.new(-0.5,0.5,0)*CFrame.Angles(math.rad(5),0,math.rad(-5))
+ end
+end
+
+local function createRig()
+ local c=LP.Character if not c then return end
+ local head=c:FindFirstChild("Head")
+ local torso=c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso")
+ if not head or not torso then return end
+ saveJ()
+ if rigFolder then rigFolder:Destroy() end
+ rigFolder=Instance.new("Folder")
+ rigFolder.Name="GojoRig"
+ rigFolder.Parent=c
+ local function att(p,t,o)
+  p.Anchored=false p.CanCollide=false p.CanQuery=false p.Massless=true
+  p.Parent=rigFolder p.CFrame=t.CFrame*o
+  local w=Instance.new("WeldConstraint") w.Part0=t w.Part1=p w.Parent=p
+  return p
+ end
+ local wh=Color3.fromRGB(248,250,255)
+ local dk=Color3.fromRGB(14,14,18)
+ local crown=Instance.new("Part")
+ crown.Size=Vector3.new(2.05,0.85,2.05) crown.Color=wh crown.Material=Enum.Material.SmoothPlastic
+ att(crown,head,CFrame.new(0,0.45,0.05))
+ for i=1,8 do
+  local bang=Instance.new("WedgePart")
+  bang.Size=Vector3.new(0.55,0.95,0.35) bang.Color=wh bang.Material=Enum.Material.SmoothPlastic
+  att(bang,head,CFrame.Angles(0,math.rad((i-1)*45),0)*CFrame.new(0,0.35,-0.95)*CFrame.Angles(math.rad(18),0,0))
+ end
+ for i=1,6 do
+  local sp=Instance.new("Part")
+  sp.Size=Vector3.new(0.52,1.45,0.52) sp.Color=wh sp.Material=Enum.Material.SmoothPlastic
+  att(sp,head,CFrame.Angles(0,math.rad((i-1)*60+30),0)*CFrame.new(0,1.0,-0.35)*CFrame.Angles(math.rad(22),0,0))
+ end
+ local bf=Instance.new("Part")
+ bf.Size=Vector3.new(2.12,0.48,2.12) bf.Color=Color3.fromRGB(8,8,10) bf.Material=Enum.Material.Fabric
+ att(bf,head,CFrame.new(0,0.1,0.02))
+ local kn=Instance.new("Part")
+ kn.Size=Vector3.new(0.35,0.35,0.45) kn.Color=Color3.fromRGB(8,8,10) kn.Material=Enum.Material.Fabric
+ att(kn,head,CFrame.new(0,0.08,1.12))
+ local col=Instance.new("Part")
+ col.Size=Vector3.new(torso.Size.X+0.25,0.65,torso.Size.Z+0.2) col.Color=dk col.Material=Enum.Material.Fabric
+ att(col,torso,CFrame.new(0,torso.Size.Y/2+0.18,0.04))
+ local inn=Instance.new("Part")
+ inn.Size=Vector3.new(0.65,1.1,0.1) inn.Color=Color3.fromRGB(220,225,235) inn.Material=Enum.Material.SmoothPlastic
+ att(inn,torso,CFrame.new(0,torso.Size.Y/2-0.4,-torso.Size.Z/2-0.03))
+ local jk=Instance.new("Part")
+ jk.Size=Vector3.new(torso.Size.X+0.18,torso.Size.Y+0.08,torso.Size.Z+0.18) jk.Color=dk jk.Material=Enum.Material.Fabric
+ att(jk,torso,CFrame.new(0,0,0))
+ for _,n in ipairs({"RightUpperArm","LeftUpperArm","RightUpperLeg","LeftUpperLeg","Right Arm","Left Arm","Right Leg","Left Leg"}) do
+  local l=c:FindFirstChild(n)
+  if l then
+   local cv=Instance.new("Part")
+   cv.Size=Vector3.new(l.Size.X+0.14,l.Size.Y,l.Size.Z+0.14) cv.Color=dk
+   cv.Material=n:find("Leg") and Enum.Material.Denim or Enum.Material.Fabric
+   att(cv,l,CFrame.new(0,0,0))
+  end
+ end
+ local au=fx(Vector3.new(5.2,5.2,5.2),Color3.fromRGB(90,180,255),Enum.Material.ForceField,0.86,Enum.PartType.Ball,rigFolder)
+ local rg=fx(Vector3.new(8,0.15,8),Color3.fromRGB(120,210,255),Enum.Material.Neon,0.35,nil,rigFolder)
+ if rigConn then rigConn:Disconnect() end
+ rigConn=R.RenderStepped:Connect(function()
+  local r=getRoot() if not r or not rigFolder or not rigFolder.Parent then return end
+  au.CFrame=r.CFrame*CFrame.new(0,1.2,0)
+  rg.CFrame=r.CFrame*CFrame.new(0,-2.2+math.sin(os.clock()*4)*0.15,0)*CFrame.Angles(math.rad(15),os.clock()*2,0)
+  pose()
+ end)
+end
+
+local function removeRig()
+ if rigConn then rigConn:Disconnect() rigConn=nil end
+ if rigFolder then rigFolder:Destroy() rigFolder=nil end
+ armState="idle"
+ resJ()
+end
+
+local infP,infC={},nil
+local function toggleInf(on)
+ if St.Inf==on then return end
+ St.Inf=on
+ if on then
+  armState="infinity"
+  if not St.Skin then St.Skin=true createRig() end
+  sfx(1.2,0.8,1)
+  local o=fx(Vector3.new(11,11,11),Color3.fromRGB(140,220,255),Enum.Material.ForceField,0.78,Enum.PartType.Ball)
+  local i=fx(Vector3.new(7,7,7),Color3.fromRGB(200,240,255),Enum.Material.Neon,0.88,Enum.PartType.Ball)
+  infP={o,i}
+  infC=R.Heartbeat:Connect(function()
+   local rt=getRoot() if not rt then return end
+   o.CFrame=rt.CFrame*CFrame.Angles(os.clock(),os.clock()*0.7,0)
+   i.CFrame=rt.CFrame*CFrame.Angles(-os.clock(),0,os.clock())
+   local h=getHum() if h and h.Health<h.MaxHealth then h.Health=h.MaxHealth end
+  end)
+ else
+  armState="idle"
+  if infC then infC:Disconnect() infC=nil end
+  for _,p in ipairs(infP) do if p and p.Parent then p:Destroy() end end
+  infP={}
+ end
+end
+
+local function startOrb(col,isPush)
+ armState=isPush and "red" or "blue"
+ sfx(isPush and 0.6 or 1.5,isPush and 1.2 or 0.5,1)
+ local orb=fx(Vector3.new(4.5,4.5,4.5),col,Enum.Material.Neon,0.08,Enum.PartType.Ball)
+ local core=fx(Vector3.new(2.6,2.6,2.6),Color3.new(1,1,1),Enum.Material.Neon,0.25,Enum.PartType.Ball)
+ local rg=fx(Vector3.new(9,0.12,9),col,Enum.Material.Neon,0.3)
+ local att=Instance.new("Attachment",orb)
+ local em=Instance.new("ParticleEmitter",att)
+ em.Rate=20 em.Lifetime=NumberRange.new(0.25,0.55)
+ em.Speed=NumberRange.new(isPush and 18 or -18,isPush and 32 or -32)
+ em.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.5),NumberSequenceKeypoint.new(1,0)})
+ em.Color=ColorSequence.new(col) em.Brightness=2
+ local cn=R.Heartbeat:Connect(function()
+  local r=getRoot() if not r or not orb.Parent then return end
+  orb.CFrame=orb.CFrame:Lerp(r.CFrame*CFrame.new(0,0.5,-14),0.3)
+  core.CFrame=orb.CFrame*CFrame.Angles(os.clock()*6,os.clock()*4,0)
+  rg.CFrame=orb.CFrame*CFrame.Angles(math.rad(70),os.clock()*5,0)
+  for _,ob in ipairs(W:GetChildren()) do
+   if ob:IsA("BasePart") and not ob.Anchored and ob~=orb and ob~=core and ob~=rg then
+    local df=ob.Position-orb.Position local d=df.Magnitude
+    if d<36 and d>0.5 then
+     local dr=isPush and df.Unit or -df.Unit
+     pcall(function() ob.AssemblyLinearVelocity=dr*(isPush and 150 or 95)+Vector3.new(0,25,0) end)
+    end
+   end
+  end
+ end)
+ return function()
+  armState="idle" cn:Disconnect()
+  orb:Destroy() core:Destroy() rg:Destroy()
+ end
+end
+
+local bStop,rStop
+local function toggleBlue(on)
+ if St.Blue==on then return end St.Blue=on
+ if on then bStop=startOrb(Color3.fromRGB(30,110,255),false)
+ else if bStop then bStop() bStop=nil end end
+end
+local function toggleRed(on)
+ if St.Red==on then return end St.Red=on
+ if on then rStop=startOrb(Color3.fromRGB(255,35,35),true)
+ else if rStop then rStop() rStop=nil end end
+end
+
+local function firePurple()
+ armState="purple"
+ sfx(0.5,2.0,1.5,2)
+ local r=getRoot() if not r then return end
+ local origin=r.CFrame*CFrame.new(0,0.5,-20)
+ local beam=fx(Vector3.new(9,9,130),Color3.fromRGB(175,55,255),Enum.Material.Neon,0.12)
+ beam.CFrame=origin
+ local core=fx(Vector3.new(4.2,4.2,134),Color3.fromRGB(255,230,255),Enum.Material.Neon,0.05)
+ core.CFrame=origin
+ local boom=fx(Vector3.new(22,22,22),Color3.fromRGB(190,70,255),Enum.Material.Neon,0.2,Enum.PartType.Ball)
+ boom.CFrame=origin*CFrame.new(0,0,-60)
+ local ba=Instance.new("Attachment",boom)
+ local pe=Instance.new("ParticleEmitter",ba)
+ pe.Rate=0 pe.Lifetime=NumberRange.new(0.5,0.9)
+ pe.Speed=NumberRange.new(45,90)
+ pe.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2.5),NumberSequenceKeypoint.new(1,0)})
+ pe.Color=ColorSequence.new(Color3.fromRGB(200,100,255))
+ pe.Brightness=2
+ pe:Emit(40)
+ local cam=W.CurrentCamera
+ if cam then
+  local tick,cn2=0,nil
+  cn2=R.RenderStepped:Connect(function()
+   tick+=1
+   if tick>20 or not cam then cn2:Disconnect() return end
+   cam.CFrame=cam.CFrame*CFrame.new(math.random(-5,5)/25,math.random(-5,5)/25,0)
+  end)
+ end
+ for _,ob in ipairs(W:GetChildren()) do
+  if ob:IsA("BasePart") and not ob.Anchored and ob~=beam and ob~=core and ob~=boom then
+   if (ob.Position-origin.Position).Magnitude<75 then
+    pcall(function() ob.AssemblyLinearVelocity=origin.LookVector*260+Vector3.new(0,85,0) end)
+   end
+  end
+ end
+ task.delay(1.4,function()
+  armState="idle"
+  beam:Destroy() core:Destroy() boom:Destroy()
+ end)
+end
+
+local speedConn,speedOn=nil,false
+local function toggleSpeed(on)
+ if St.Speed==on then return end
+ St.Speed=on speedOn=on
+ local h=getHum() if h then h.WalkSpeed=on and 90 or 16 end
+ if on and not speedConn then
+  speedConn=R.Heartbeat:Connect(function()
+   local hum=getHum() if hum and speedOn then hum.WalkSpeed=90 end
+  end)
+ elseif not on and speedConn then
+  speedConn:Disconnect() speedConn=nil
+ end
+end
+
+local function blitz()
+ local r=getRoot() if not r then return end
+ sfx(1.8,0.6,0.4,1.5)
+ local startCF=r.CFrame
+ r.CFrame=startCF*CFrame.new(0,0,-70)
+ local trail=fx(Vector3.new(4,5,0.5),Color3.fromRGB(140,210,255),Enum.Material.ForceField,0.5)
+ trail.CFrame=startCF
+ T:Create(trail,TweenInfo.new(0.35),{Transparency=1}):Play()
+ task.delay(0.4,function() if trail.Parent then trail:Destroy() end end)
+end
+
+local function toggleSkin(on)
+ if St.Skin==on then return end
+ St.Skin=on
+ if on then createRig() else removeRig() end
+end
+
+-- ── UI ──────────────────────────────────────────────────────────────────────
+local gui=Instance.new("ScreenGui")
+gui.Name="GojoMobilePanel"
+gui.ResetOnSpawn=false
+gui.Parent=PG
+
+local toggleBtn=Instance.new("TextButton")
+toggleBtn.Size=UDim2.fromOffset(90,38)
+toggleBtn.Position=UDim2.new(0.5,-45,0.06,0)
+toggleBtn.BackgroundColor3=Color3.fromRGB(30,150,230)
+toggleBtn.TextColor3=Color3.fromRGB(255,255,255)
+toggleBtn.Text="☰ GOJO"
+toggleBtn.Font=Enum.Font.GothamBold
+toggleBtn.TextSize=14
+toggleBtn.Parent=gui
+
+local panel=Instance.new("Frame")
+panel.Size=UDim2.fromOffset(170,330)
+panel.Position=UDim2.new(0.5,-85,0.14,0)
+panel.BackgroundColor3=Color3.fromRGB(14,16,24)
+panel.BackgroundTransparency=0.05
+panel.Visible=false
+panel.Parent=gui
+
+local dragging,dragInput,dragStart,startPos
+panel.InputBegan:Connect(function(input)
+ if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+  dragging=true
+  dragStart=input.Position
+  startPos=panel.Position
+  input.Changed:Connect(function()
+   if input.UserInputState==Enum.UserInputState.End then dragging=false end
+  end)
+ end
+end)
+panel.InputChanged:Connect(function(input)
+ if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then
+  dragInput=input
+ end
+end)
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+ if dragging and input==dragInput then
+  local delta=input.Position-dragStart
+  panel.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+delta.X,startPos.Y.Scale,startPos.Y.Offset+delta.Y)
+ end
+end)
+
+local closeBtn=Instance.new("TextButton")
+closeBtn.Size=UDim2.new(1,0,0,28)
+closeBtn.BackgroundColor3=Color3.fromRGB(40,40,50)
+closeBtn.TextColor3=Color3.fromRGB(255,80,80)
+closeBtn.Text="CLOSE ✕"
+closeBtn.Font=Enum.Font.GothamBold
+closeBtn.TextSize=12
+closeBtn.Parent=panel
+closeBtn.MouseButton1Click:Connect(function() panel.Visible=false end)
+toggleBtn.MouseButton1Click:Connect(function() panel.Visible=not panel.Visible end)
+
+local yOff=32
+local function addToggle(name,cb)
+ local b=Instance.new("TextButton")
+ b.Size=UDim2.new(1,-12,0,36)
+ b.Position=UDim2.new(0,6,0,yOff)
+ b.BackgroundColor3=Color3.fromRGB(24,28,40)
+ b.TextColor3=Color3.fromRGB(150,215,255)
+ b.Text=name b.Font=Enum.Font.GothamBold b.TextSize=12
+ b.Parent=panel
+ local on=false
+ b.MouseButton1Click:Connect(function()
+  on=not on
+  b.BackgroundColor3=on and Color3.fromRGB(35,115,200) or Color3.fromRGB(24,28,40)
+  cb(on)
+ end)
+ yOff=yOff+40
+end
+
+local function addBtn(name,cb,col)
+ local b=Instance.new("TextButton")
+ b.Size=UDim2.new(1,-12,0,36)
+ b.Position=UDim2.new(0,6,0,yOff)
+ b.BackgroundColor3=col or Color3.fromRGB(110,45,180)
+ b.TextColor3=Color3.fromRGB(255,255,255)
+ b.Text=name b.Font=Enum.Font.GothamBold b.TextSize=12
+ b.Parent=panel
+ b.MouseButton1Click:Connect(cb)
+ yOff=yOff+40
+end
+
+addToggle("Gojo Rig + Skin",toggleSkin)
+addToggle("Infinity",toggleInf)
+addToggle("Blue (Pull)",toggleBlue)
+addToggle("Red (Push)",toggleRed)
+addToggle("Speed (90)",toggleSpeed)
+addBtn("Hollow Purple",firePurple,Color3.fromRGB(120,40,190))
+addBtn("Blitz",blitz,Color3.fromRGB(25,95,170))
+
+LP.CharacterAdded:Connect(function()
+ task.wait(0.6)
+ if St.Skin then St.Skin=false toggleSkin(true) end
+end)
