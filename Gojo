@@ -1,5 +1,10 @@
--- FE_Gojo_ReferenceAvatar_Cinematic.lua
--- Complete, fixed, R6 & R15. Matches reference Gojo avatar.
+-- FE_Gojo_v4_FIXED.lua
+-- Single complete script. Fixes:
+-- 1) Blue: pulls loose parts toward the orb.
+-- 2) Red: fires FORWARD along character LookVector, auto-expires after 5s.
+-- 3) Hollow Purple: always shows beam + blast + upgraded cutscene.
+-- 4) Upgraded hand-sign poses, cutscenes, and detailed Gojo rig.
+-- Paste this whole thing into Delta or save to GitHub.
 
 local P=game:GetService("Players")
 local R=game:GetService("RunService")
@@ -10,16 +15,17 @@ local LP=P.LocalPlayer
 local PG=LP:WaitForChild("PlayerGui")
 
 local St={Inf=false,Blue=false,Red=false,Skin=false,Speed=false}
-local getRoot=function() local c=LP.Character return c and c:FindFirstChild("HumanoidRootPart") end
-local getHum=function() local c=LP.Character return c and c:FindFirstChildOfClass("Humanoid") end
+local function getRoot() local c=LP.Character return c and c:FindFirstChild("HumanoidRootPart") end
+local function getHum() local c=LP.Character return c and c:FindFirstChildOfClass("Humanoid") end
 
-local function sfx(id,vol,pitch)
- local s=Instance.new("Sound",W)
+local function sfx(id,vol,pitch,par)
+ local s=Instance.new("Sound",par or W)
  s.SoundId="rbxassetid://"..id
  s.Volume=vol or 1
  s.PlaybackSpeed=pitch or 1
  s:Play()
- task.delay(4,function() if s then s:Destroy() end end)
+ task.delay(6,function() if s then s:Destroy() end end)
+ return s
 end
 
 local function fx(sz,col,mat,tr,sh,par)
@@ -31,59 +37,81 @@ local function fx(sz,col,mat,tr,sh,par)
  return p
 end
 
+-- ── CUTSCENE SYSTEM ─────────────────────────────────────────────────────────
 local cutsceneActive=false
 local cam=W.CurrentCamera
 local savedFOV=cam and cam.FieldOfView or 70
 
 local function makeBars()
  local g=Instance.new("ScreenGui",PG)
- g.Name="GojoCinematicBars" g.ResetOnSpawn=false
+ g.Name="GojoCinematicBars" g.ResetOnSpawn=false g.DisplayOrder=100
  local top=Instance.new("Frame",g)
- top.Size=UDim2.new(1,0,0.11,0) top.BackgroundColor3=Color3.new(0,0,0) top.BorderSizePixel=0
+ top.Size=UDim2.new(1,0,0.14,0) top.BackgroundColor3=Color3.new(0,0,0) top.BorderSizePixel=0
  local bot=Instance.new("Frame",g)
- bot.Size=UDim2.new(1,0,0.11,0) bot.Position=UDim2.new(0,0.89,0) bot.BackgroundColor3=Color3.new(0,0,0) bot.BorderSizePixel=0
+ bot.Size=UDim2.new(1,0,0.14,0) bot.Position=UDim2.new(0,0.86,0) bot.BackgroundColor3=Color3.new(0,0,0) bot.BorderSizePixel=0
  return g
 end
 
-local function runCutscene(title,subtitle,duration,camStartOffset,camEndOffset,fovStart,fovEnd)
+local function runCutscene(cfg)
  if cutsceneActive then return end
  cutsceneActive=true
  local bars=makeBars()
- local titleGui=Instance.new("ScreenGui",PG)
- titleGui.ResetOnSpawn=false
- local tl=Instance.new("TextLabel",titleGui)
- tl.Size=UDim2.new(1,0,0.15,0) tl.Position=UDim2.new(0,0,0.38,0)
- tl.BackgroundTransparency=1 tl.Text=title or ""
- tl.TextColor3=Color3.fromRGB(255,255,255) tl.TextStrokeTransparency=0.2
- tl.TextScaled=true tl.Font=Enum.Font.GothamBlack
- local sl=Instance.new("TextLabel",titleGui)
- sl.Size=UDim2.new(1,0,0.08,0) sl.Position=UDim2.new(0,0,0.53,0)
- sl.BackgroundTransparency=1 sl.Text=subtitle or ""
- sl.TextColor3=Color3.fromRGB(170,220,255) sl.TextScaled=true sl.Font=Enum.Font.GothamBold
+ local ui=Instance.new("ScreenGui",PG)
+ ui.Name="GojoCutUI" ui.ResetOnSpawn=false ui.DisplayOrder=101
+
+ local title=Instance.new("TextLabel",ui)
+ title.Size=UDim2.new(1,0,0.16,0) title.Position=UDim2.new(0,0,0.36,0)
+ title.BackgroundTransparency=1 title.Text=cfg.title or ""
+ title.TextColor3=Color3.fromRGB(255,255,255) title.TextStrokeColor3=Color3.new(0,0,0)
+ title.TextStrokeTransparency=0 title.TextScaled=true title.Font=Enum.Font.GothamBlack
+
+ local sub=Instance.new("TextLabel",ui)
+ sub.Size=UDim2.new(1,0,0.09,0) sub.Position=UDim2.new(0,0,0.53,0)
+ sub.BackgroundTransparency=1 sub.Text=cfg.subtitle or ""
+ sub.TextColor3=Color3.fromRGB(160,225,255) sub.TextScaled=true sub.Font=Enum.Font.GothamBold
+
+ local flash=Instance.new("Frame",ui)
+ flash.Size=UDim2.fromScale(1,1) flash.BackgroundColor3=cfg.flash or Color3.fromRGB(160,80,255)
+ flash.BackgroundTransparency=0.25 flash.BorderSizePixel=0 flash.ZIndex=0
+ T:Create(flash,TweenInfo.new(0.4),{BackgroundTransparency=1}):Play()
+
  local r=getRoot()
  if r and cam then
   cam.CameraType=Enum.CameraType.Scriptable
-  cam.CFrame=r.CFrame*camStartOffset
-  cam.FieldOfView=fovStart or 70
-  local tw=T:Create(cam,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
-   CFrame=r.CFrame*camEndOffset, FieldOfView=fovEnd or 45
-  })
-  tw:Play()
+  cam.CFrame=r.CFrame*cfg.startCF
+  cam.FieldOfView=cfg.fovStart or 70
+  T:Create(cam,TweenInfo.new(cfg.duration or 1.8,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{
+   CFrame=r.CFrame*cfg.endCF, FieldOfView=cfg.fovEnd or 40
+  }):Play()
  end
- task.delay(duration,function()
+
+ task.spawn(function()
+  local t=0 local dur=cfg.duration or 1.8
+  while t<dur and cam do
+   task.wait(0.03) t+=0.03
+   local k=(1-t/dur)*(cfg.shake or 0)
+   if k>0 and cam then
+    cam.CFrame=cam.CFrame*CFrame.new((math.random()-0.5)*k/80,(math.random()-0.5)*k/80,0)
+   end
+  end
+ end)
+
+ task.delay(cfg.duration or 1.8,function()
   if cam then cam.CameraType=Enum.CameraType.Custom cam.FieldOfView=savedFOV end
-  bars:Destroy() titleGui:Destroy() cutsceneActive=false
+  bars:Destroy() ui:Destroy() cutsceneActive=false
  end)
 end
 
+-- ── HAND SIGN TWEENS ────────────────────────────────────────────────────────
 local rigFolder,rigConn,armState=nil,nil,"idle"
+local activeTweens={}
+local function clearTweens() for _,t in ipairs(activeTweens) do if t then t:Cancel() end end activeTweens={} end
 
 local function getJoint(char,side)
  local r15=char:FindFirstChild(side.."UpperArm")
  if r15 then return r15:FindFirstChild(side.."Shoulder") end
  local r6=char:FindFirstChild(side.." Arm")
  if r6 then return r6:FindFirstChild(side.."Shoulder") end
- return nil
 end
 
 local function saveJ()
@@ -98,37 +126,46 @@ end
 
 local function resJ()
  local c=LP.Character if not c then return end
+ clearTweens()
  for _,s in ipairs({"Right","Left"}) do
   local j=getJoint(c,s)
   if j then
-   local pos,rot=j:GetAttribute("C0P"),j:GetAttribute("C0R")
-   if pos and rot then j.C0=CFrame.new(pos)*rot end
+   local p,r=j:GetAttribute("C0P"),j:GetAttribute("C0R")
+   if p and r then T:Create(j,TweenInfo.new(0.3,Enum.EasingStyle.Quad),{C0=CFrame.new(p)*r}):Play() end
   end
  end
 end
 
-local function pose()
+local function tweenJoint(j,cf,dur)
+ if not j then return end
+ local tw=T:Create(j,TweenInfo.new(dur or 0.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{C0=cf})
+ tw:Play() table.insert(activeTweens,tw)
+end
+
+local function applyPose(state)
  local c=LP.Character if not c then return end
  local rj,lj=getJoint(c,"Right"),getJoint(c,"Left")
  if not rj or not lj then return end
- if armState=="infinity" then
-  rj.C0=CFrame.new(0.15,0.55,-0.35)*CFrame.Angles(math.rad(-100),math.rad(15),math.rad(-15))
-  lj.C0=CFrame.new(-0.45,0.5,0)*CFrame.Angles(math.rad(10),0,math.rad(10))
- elseif armState=="blue" then
-  rj.C0=CFrame.new(0.1,0.48,-0.55)*CFrame.Angles(math.rad(-90),math.rad(20),math.rad(5))
-  lj.C0=CFrame.new(-0.12,0.48,-0.5)*CFrame.Angles(math.rad(-85),math.rad(-15),math.rad(-15))
- elseif armState=="red" then
-  rj.C0=CFrame.new(0.3,0.5,0.1)*CFrame.Angles(math.rad(-45),math.rad(-25),math.rad(-30))
-  lj.C0=CFrame.new(-0.08,0.48,-0.58)*CFrame.Angles(math.rad(-95),math.rad(10),math.rad(5))
- elseif armState=="purple" then
-  rj.C0=CFrame.new(-0.1,0.44,-0.52)*CFrame.Angles(math.rad(-92),math.rad(-25),math.rad(15))
-  lj.C0=CFrame.new(0.1,0.44,-0.52)*CFrame.Angles(math.rad(-92),math.rad(25),math.rad(-15))
+ clearTweens()
+ if state=="infinity" then
+  tweenJoint(rj,CFrame.new(0.1,0.55,-0.55)*CFrame.Angles(math.rad(-105),math.rad(20),math.rad(-25)),0.3)
+  tweenJoint(lj,CFrame.new(-0.45,0.5,0.1)*CFrame.Angles(math.rad(15),0,math.rad(12)),0.3)
+ elseif state=="blue" then
+  tweenJoint(rj,CFrame.new(0.08,0.5,-0.65)*CFrame.Angles(math.rad(-95),math.rad(25),math.rad(10)),0.25)
+  tweenJoint(lj,CFrame.new(-0.15,0.48,-0.55)*CFrame.Angles(math.rad(-88),math.rad(-20),math.rad(-18)),0.25)
+ elseif state=="red" then
+  tweenJoint(rj,CFrame.new(0.38,0.52,0.18)*CFrame.Angles(math.rad(-50),math.rad(-28),math.rad(-35)),0.25)
+  tweenJoint(lj,CFrame.new(-0.1,0.5,-0.65)*CFrame.Angles(math.rad(-98),math.rad(12),math.rad(8)),0.25)
+ elseif state=="purple" then
+  tweenJoint(rj,CFrame.new(-0.16,0.46,-0.58)*CFrame.Angles(math.rad(-96),math.rad(-28),math.rad(20)),0.3)
+  tweenJoint(lj,CFrame.new(0.16,0.46,-0.58)*CFrame.Angles(math.rad(-96),math.rad(28),math.rad(-20)),0.3)
  else
-  rj.C0=CFrame.new(0.5,0.5,0)*CFrame.Angles(math.rad(5),0,math.rad(5))
-  lj.C0=CFrame.new(-0.5,0.5,0)*CFrame.Angles(math.rad(5),0,math.rad(-5))
+  tweenJoint(rj,CFrame.new(0.5,0.5,0)*CFrame.Angles(math.rad(5),0,math.rad(5)),0.25)
+  tweenJoint(lj,CFrame.new(-0.5,0.5,0)*CFrame.Angles(math.rad(5),0,math.rad(-5)),0.25)
  end
 end
 
+-- ── GOJO RIG ────────────────────────────────────────────────────────────────
 local function createRig()
  local c=LP.Character if not c then return end
  local head=c:FindFirstChild("Head") if not head then return end
@@ -147,85 +184,75 @@ local function createRig()
   return p
  end
 
- local hairCol=Color3.fromRGB(242,244,252)
- local hairShade=Color3.fromRGB(214,218,236)
- local suitCol=Color3.fromRGB(12,10,24)
- local suitSheen=Color3.fromRGB(35,25,68)
- local skinCol=Color3.fromRGB(238,205,175)
+ local hairCol=Color3.fromRGB(245,247,255)
+ local hairShade=Color3.fromRGB(215,220,238)
+ local suitCol=Color3.fromRGB(12,10,26)
+ local suitSheen=Color3.fromRGB(40,28,85)
+ local skinCol=Color3.fromRGB(240,208,178)
 
  local faceCover=Instance.new("Part")
- faceCover.Size=Vector3.new(1.95,1.85,1.95) faceCover.Color=skinCol faceCover.Material=Enum.Material.SmoothPlastic
- att(faceCover,head,CFrame.new(0,-0.02,-0.04))
-
+ faceCover.Size=Vector3.new(1.85,1.75,1.85) faceCover.Color=skinCol faceCover.Material=Enum.Material.SmoothPlastic
+ att(faceCover,head,CFrame.new(0,-0.04,-0.06))
  local eyeGlow=Instance.new("Part")
- eyeGlow.Size=Vector3.new(0.38,0.32,0.08) eyeGlow.Color=Color3.fromRGB(110,215,255) eyeGlow.Material=Enum.Material.Neon
- att(eyeGlow,head,CFrame.new(0.36,-0.02,-0.98))
+ eyeGlow.Size=Vector3.new(0.36,0.3,0.07) eyeGlow.Color=Color3.fromRGB(100,220,255) eyeGlow.Material=Enum.Material.Neon
+ att(eyeGlow,head,CFrame.new(0.34,-0.02,-0.99))
  local eyeCore=Instance.new("Part")
- eyeCore.Size=Vector3.new(0.18,0.18,0.1) eyeCore.Color=Color3.fromRGB(255,255,255) eyeCore.Material=Enum.Material.Neon
- att(eyeCore,head,CFrame.new(0.36,-0.02,-1.01))
+ eyeCore.Size=Vector3.new(0.16,0.16,0.09) eyeCore.Color=Color3.new(1,1,1) eyeCore.Material=Enum.Material.Neon
+ att(eyeCore,head,CFrame.new(0.34,-0.02,-1.03))
  local leftEye=Instance.new("Part")
- leftEye.Size=Vector3.new(0.32,0.22,0.06) leftEye.Color=Color3.fromRGB(55,55,65) leftEye.Material=Enum.Material.SmoothPlastic
- att(leftEye,head,CFrame.new(-0.36,-0.02,-0.98))
+ leftEye.Size=Vector3.new(0.3,0.2,0.06) leftEye.Color=Color3.fromRGB(55,55,70) leftEye.Material=Enum.Material.SmoothPlastic
+ att(leftEye,head,CFrame.new(-0.34,-0.02,-0.99))
 
  local crown=Instance.new("Part")
- crown.Size=Vector3.new(2.28,0.95,2.28) crown.Color=hairCol crown.Material=Enum.Material.SmoothPlastic
- att(crown,head,CFrame.new(0,0.58,0.04))
-
- for i=1,12 do
-  local a=(i-1)*30
+ crown.Size=Vector3.new(2.24,0.9,2.24) crown.Color=hairCol crown.Material=Enum.Material.SmoothPlastic
+ att(crown,head,CFrame.new(0,0.56,0.05))
+ for i=1,16 do
+  local a=(i-1)*22.5
   local sp=Instance.new("WedgePart")
-  sp.Size=Vector3.new(0.46,1.15,0.42) sp.Color=hairCol sp.Material=Enum.Material.SmoothPlastic
-  att(sp,head,CFrame.Angles(0,math.rad(a),0)*CFrame.new(0,0.92,-0.25)*CFrame.Angles(math.rad(28),0,math.rad(math.sin(i)*15)))
+  sp.Size=Vector3.new(0.42,1.25,0.38) sp.Color=hairCol sp.Material=Enum.Material.SmoothPlastic
+  att(sp,head,CFrame.Angles(0,math.rad(a),0)*CFrame.new(0,0.95,-0.28)*CFrame.Angles(math.rad(26),0,math.rad(math.sin(i)*18)))
  end
-
- for i=1,11 do
-  local a=(i-1)*34-170
+ for i=1,13 do
+  local a=(i-1)*28-190
   local bang=Instance.new("WedgePart")
-  bang.Size=Vector3.new(0.42,i%2==0 and 1.15 or 0.9,0.32)
+  bang.Size=Vector3.new(0.38,i%2==0 and 1.18 or 0.92,0.28)
   bang.Color=(i%2==0) and hairCol or hairShade bang.Material=Enum.Material.SmoothPlastic
-  att(bang,head,CFrame.Angles(0,math.rad(a),0)*CFrame.new(0,0.22,-0.96)*CFrame.Angles(math.rad(16),0,math.rad(math.cos(i)*10)))
+  att(bang,head,CFrame.Angles(0,math.rad(a),0)*CFrame.new(0,0.2,-0.97)*CFrame.Angles(math.rad(15),0,math.rad(math.cos(i)*12)))
  end
-
  local coverBang=Instance.new("WedgePart")
- coverBang.Size=Vector3.new(0.55,1.35,0.36) coverBang.Color=hairCol coverBang.Material=Enum.Material.SmoothPlastic
- att(coverBang,head,CFrame.new(-0.24,0.08,-1.0)*CFrame.Angles(math.rad(12),0,math.rad(-14)))
-
+ coverBang.Size=Vector3.new(0.52,1.4,0.34) coverBang.Color=hairCol coverBang.Material=Enum.Material.SmoothPlastic
+ att(coverBang,head,CFrame.new(-0.23,0.06,-1.02)*CFrame.Angles(math.rad(12),0,math.rad(-16)))
  for _,side in ipairs({-1,1}) do
-  for k=1,3 do
+  for k=1,4 do
    local tuft=Instance.new("Part")
-   tuft.Size=Vector3.new(0.25,0.85,0.48) tuft.Color=hairCol tuft.Material=Enum.Material.SmoothPlastic
-   att(tuft,head,CFrame.new(1.04*side,-0.02-k*0.12,-0.12+k*0.15)*CFrame.Angles(math.rad(15),0,math.rad(side*18)))
+   tuft.Size=Vector3.new(0.24,0.9,0.44) tuft.Color=hairCol tuft.Material=Enum.Material.SmoothPlastic
+   att(tuft,head,CFrame.new(1.02*side,-0.02-k*0.11,-0.12+k*0.14)*CFrame.Angles(math.rad(15),0,math.rad(side*20)))
   end
  end
-
- for i=1,6 do
-  local a=(i-1)*60
+ for i=1,7 do
+  local a=(i-1)*52
   local bk=Instance.new("Part")
-  bk.Size=Vector3.new(0.45,0.95,0.45) bk.Color=hairShade bk.Material=Enum.Material.SmoothPlastic
-  att(bk,head,CFrame.Angles(0,math.rad(a),0)*CFrame.new(0,0.45,0.95)*CFrame.Angles(math.rad(-35),0,0))
+  bk.Size=Vector3.new(0.42,1.0,0.42) bk.Color=hairShade bk.Material=Enum.Material.SmoothPlastic
+  att(bk,head,CFrame.Angles(0,math.rad(a),0)*CFrame.new(0,0.45,0.95)*CFrame.Angles(math.rad(-36),0,0))
  end
 
  local jacket=Instance.new("Part")
- jacket.Size=isR15 and Vector3.new(torso.Size.X+0.18,torso.Size.Y+0.15,torso.Size.Z+0.2) or Vector3.new(torso.Size.X+0.12,torso.Size.Y+0.12,torso.Size.Z+0.14)
+ jacket.Size=isR15 and Vector3.new(torso.Size.X+0.18,torso.Size.Y+0.16,torso.Size.Z+0.2) or Vector3.new(torso.Size.X+0.14,torso.Size.Y+0.14,torso.Size.Z+0.16)
  jacket.Color=suitCol jacket.Material=Enum.Material.Fabric
  att(jacket,torso,CFrame.new(0,0,0))
-
  local sheen=Instance.new("Part")
- sheen.Size=Vector3.new(torso.Size.X*0.7,0.12,torso.Size.Z*0.75)
- sheen.Color=suitSheen sheen.Material=Enum.Material.Satin sheen.Transparency=0.15
- att(sheen,torso,CFrame.new(0,0.15,-torso.Size.Z/2-0.08)*CFrame.Angles(math.rad(18),0,0))
-
+ sheen.Size=Vector3.new(torso.Size.X*0.72,0.14,torso.Size.Z*0.72)
+ sheen.Color=suitSheen sheen.Material=Enum.Material.Satin sheen.Transparency=0.12
+ att(sheen,torso,CFrame.new(0,0.14,-torso.Size.Z/2-0.09)*CFrame.Angles(math.rad(18),0,0))
  local collar=Instance.new("Part")
- collar.Size=Vector3.new(torso.Size.X+0.2,0.62,torso.Size.Z+0.24) collar.Color=suitCol collar.Material=Enum.Material.Fabric
+ collar.Size=Vector3.new(torso.Size.X+0.24,0.66,torso.Size.Z+0.26) collar.Color=suitCol collar.Material=Enum.Material.Fabric
  att(collar,torso,CFrame.new(0,torso.Size.Y/2+0.24,0.02))
-
  local collarInner=Instance.new("Part")
- collarInner.Size=Vector3.new(torso.Size.X-0.15,0.5,0.18) collarInner.Color=suitSheen collarInner.Material=Enum.Material.Fabric
- att(collarInner,torso,CFrame.new(0,torso.Size.Y/2+0.26,-torso.Size.Z/2+0.08))
-
+ collarInner.Size=Vector3.new(torso.Size.X-0.12,0.52,0.18) collarInner.Color=suitSheen collarInner.Material=Enum.Material.Fabric
+ att(collarInner,torso,CFrame.new(0,torso.Size.Y/2+0.26,-torso.Size.Z/2+0.07))
  local zipper=Instance.new("Part")
- zipper.Size=Vector3.new(0.1,torso.Size.Y+0.05,0.08) zipper.Color=Color3.fromRGB(65,60,90) zipper.Material=Enum.Material.Metal
- att(zipper,torso,CFrame.new(0,0,-torso.Size.Z/2-0.09))
+ zipper.Size=Vector3.new(0.08,torso.Size.Y+0.05,0.07) zipper.Color=Color3.fromRGB(75,70,105) zipper.Material=Enum.Material.Metal
+ att(zipper,torso,CFrame.new(0,0,-torso.Size.Z/2-0.1))
 
  local armNames=isR15 and {"RightUpperArm","LeftUpperArm"} or {"Right Arm","Left Arm"}
  for _,n in ipairs(armNames) do
@@ -241,7 +268,6 @@ local function createRig()
    att(cuff,limb,CFrame.new(0,-limb.Size.Y/2+0.1,0))
   end
  end
-
  local legNames=isR15 and {"RightUpperLeg","LeftUpperLeg"} or {"Right Leg","Left Leg"}
  for _,n in ipairs(legNames) do
   local limb=c:FindFirstChild(n)
@@ -256,7 +282,6 @@ local function createRig()
    att(fold,limb,CFrame.new(0.1,-0.1,-limb.Size.Z/2-0.1)*CFrame.Angles(math.rad(12),0,math.rad(20)))
   end
  end
-
  local footNames=isR15 and {"RightFoot","LeftFoot"} or {"Right Leg","Left Leg"}
  for _,n in ipairs(footNames) do
   local limb=c:FindFirstChild(n)
@@ -270,33 +295,32 @@ local function createRig()
 
  local au=fx(Vector3.new(5.4,5.4,5.4),Color3.fromRGB(90,180,255),Enum.Material.ForceField,0.88,Enum.PartType.Ball,rigFolder)
  local rg=fx(Vector3.new(8,0.15,8),Color3.fromRGB(120,210,255),Enum.Material.Neon,0.38,nil,rigFolder)
-
  if rigConn then rigConn:Disconnect() end
  rigConn=R.RenderStepped:Connect(function()
   local r=getRoot() if not r or not rigFolder or not rigFolder.Parent then return end
   au.CFrame=r.CFrame*CFrame.new(0,1.2,0)
   rg.CFrame=r.CFrame*CFrame.new(0,-2.2+math.sin(os.clock()*4)*0.15,0)*CFrame.Angles(math.rad(15),os.clock()*2,0)
-  pose()
  end)
 end
 
 local function removeRig()
  if rigConn then rigConn:Disconnect() rigConn=nil end
  if rigFolder then rigFolder:Destroy() rigFolder=nil end
- armState="idle"
- resJ()
+ armState="idle" resJ()
 end
 
+-- ── POWERS ──────────────────────────────────────────────────────────────────
 local infP,infC={},nil
 local function toggleInf(on)
  if St.Inf==on then return end
  St.Inf=on
  if on then
-  armState="infinity"
+  applyPose("infinity")
   if not St.Skin then St.Skin=true createRig() end
-  runCutscene("INFINITY","無下限呪術",1.2,
-   CFrame.new(0,0.8,5)*CFrame.Angles(math.rad(-5),math.rad(180),0),
-   CFrame.new(-1.5,1.2,6.5)*CFrame.Angles(math.rad(-8),math.rad(165),0),70,55)
+  runCutscene({title="INFINITY",subtitle="無下限呪術",duration=1.4,
+   startCF=CFrame.new(0,0.8,5)*CFrame.Angles(math.rad(-6),math.rad(180),0),
+   endCF=CFrame.new(-1.6,1.3,6.8)*CFrame.Angles(math.rad(-9),math.rad(165),0),
+   fovStart=70,fovEnd=55,shake=1.2,flash=Color3.fromRGB(140,220,255)})
   sfx(9118458734,0.7,1)
   local o=fx(Vector3.new(11,11,11),Color3.fromRGB(140,220,255),Enum.Material.ForceField,0.78,Enum.PartType.Ball)
   local i=fx(Vector3.new(7,7,7),Color3.fromRGB(200,240,255),Enum.Material.Neon,0.88,Enum.PartType.Ball)
@@ -308,94 +332,138 @@ local function toggleInf(on)
    local h=getHum() if h and h.Health<h.MaxHealth then h.Health=h.MaxHealth end
   end)
  else
-  armState="idle"
+  applyPose("idle")
   if infC then infC:Disconnect() infC=nil end
   for _,p in ipairs(infP) do if p and p.Parent then p:Destroy() end end
   infP={}
  end
 end
 
-local function startOrb(col,isPush)
- armState=isPush and "red" or "blue"
- sfx(isPush and 9118823134 or 9118822795,0.8,isPush and 1.1 or 0.9)
- local orb=fx(Vector3.new(4.5,4.5,4.5),col,Enum.Material.Neon,0.08,Enum.PartType.Ball)
- local core=fx(Vector3.new(2.6,2.6,2.6),Color3.new(1,1,1),Enum.Material.Neon,0.25,Enum.PartType.Ball)
- local rg=fx(Vector3.new(9,0.12,9),col,Enum.Material.Neon,0.3)
+-- Fixed Blue: pulls parts inward toward orb; stops cleanly
+local function startBlue()
+ applyPose("blue")
+ sfx(9118822795,0.8,0.9)
+ local orb=fx(Vector3.new(4.5,4.5,4.5),Color3.fromRGB(30,110,255),Enum.Material.Neon,0.08,Enum.PartType.Ball)
+ local core=fx(Vector3.new(2.4,2.4,2.4),Color3.new(1,1,1),Enum.Material.Neon,0.2,Enum.PartType.Ball)
+ local ring=fx(Vector3.new(9,0.12,9),Color3.fromRGB(30,110,255),Enum.Material.Neon,0.25)
  local att=Instance.new("Attachment",orb)
  local em=Instance.new("ParticleEmitter",att)
- em.Rate=20 em.Lifetime=NumberRange.new(0.25,0.55)
- em.Speed=NumberRange.new(isPush and 18 or -18,isPush and 32 or -32)
- em.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.5),NumberSequenceKeypoint.new(1,0)})
- em.Color=ColorSequence.new(col) em.Brightness=2
- local cn=R.Heartbeat:Connect(function()
+ em.Rate=30 em.Lifetime=NumberRange.new(0.3,0.6)
+ em.Speed=NumberRange.new(-25,-45) em.SpreadAngle=Vector2.new(180,180)
+ em.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.6),NumberSequenceKeypoint.new(1,0)})
+ em.Color=ColorSequence.new(Color3.fromRGB(40,140,255)) em.Brightness=2
+ local conn=R.Heartbeat:Connect(function()
   local r=getRoot() if not r or not orb.Parent then return end
   orb.CFrame=orb.CFrame:Lerp(r.CFrame*CFrame.new(0,0.5,-14),0.3)
-  core.CFrame=orb.CFrame*CFrame.Angles(os.clock()*6,os.clock()*4,0)
-  rg.CFrame=orb.CFrame*CFrame.Angles(math.rad(70),os.clock()*5,0)
+  core.CFrame=orb.CFrame*CFrame.Angles(os.clock()*7,os.clock()*5,0)
+  ring.CFrame=orb.CFrame*CFrame.Angles(math.rad(70),os.clock()*6,0)
   for _,ob in ipairs(W:GetChildren()) do
-   if ob:IsA("BasePart") and not ob.Anchored and ob~=orb and ob~=core and ob~=rg then
-    local df=ob.Position-orb.Position local d=df.Magnitude
-    if d<36 and d>0.5 then
-     local dr=isPush and df.Unit or -df.Unit
-     pcall(function() ob.AssemblyLinearVelocity=dr*(isPush and 150 or 95)+Vector3.new(0,25,0) end)
+   if ob:IsA("BasePart") and not ob.Anchored and ob~=orb and ob~=core and ob~=ring then
+    local df=orb.Position-ob.Position
+    local d=df.Magnitude
+    if d<50 and d>0.5 then
+     local pull=df.Unit*(220/math.max(1,d))
+     pcall(function() ob.AssemblyLinearVelocity=pull end)
     end
    end
   end
  end)
  return function()
-  armState="idle" cn:Disconnect()
-  orb:Destroy() core:Destroy() rg:Destroy()
+  applyPose("idle") conn:Disconnect()
+  orb:Destroy() core:Destroy() ring:Destroy()
  end
 end
 
-local bStop,rStop
-local function toggleBlue(on)
- if St.Blue==on then return end
- St.Blue=on
- if on then bStop=startOrb(Color3.fromRGB(30,110,255),false)
- else if bStop then bStop() bStop=nil end end
-end
-local function toggleRed(on)
- if St.Red==on then return end
- St.Red=on
- if on then rStop=startOrb(Color3.fromRGB(255,35,35),true)
- else if rStop then rStop() rStop=nil end end
-end
+-- Fixed Red: shoots forward along LookVector, fades, expires after 5s
+local function fireRed()
+ applyPose("red")
+ sfx(9118823134,0.9,1.1)
+ local r=getRoot() if not r then applyPose("idle") return end
+ local origin=r.CFrame*CFrame.new(0,0.5,-8)
+ local dir=r.CFrame.LookVector
 
-local function firePurple()
- armState="purple"
- runCutscene("HOLLOW PURPLE","虚式「茈」",1.6,
-  CFrame.new(0,1.5,7)*CFrame.Angles(math.rad(-10),math.rad(180),0),
-  CFrame.new(-3,2,10)*CFrame.Angles(math.rad(-15),math.rad(160),math.rad(10)),70,40)
- sfx(9118822795,1,0.7)
- task.delay(0.7,function()
-  local r=getRoot() if not r then return end
-  sfx(9118458734,1,1.2)
-  local origin=r.CFrame*CFrame.new(0,0.5,-20)
-  local beam=fx(Vector3.new(9,9,140),Color3.fromRGB(175,55,255),Enum.Material.Neon,0.1)
-  beam.CFrame=origin
-  local core=fx(Vector3.new(4.2,4.2,144),Color3.fromRGB(255,230,255),Enum.Material.Neon,0.04)
-  core.CFrame=origin
-  local boom=fx(Vector3.new(24,24,24),Color3.fromRGB(190,70,255),Enum.Material.Neon,0.2,Enum.PartType.Ball)
-  boom.CFrame=origin*CFrame.new(0,0,-65)
-  local ba=Instance.new("Attachment",boom)
-  local pe=Instance.new("ParticleEmitter",ba)
-  pe.Rate=0 pe.Lifetime=NumberRange.new(0.5,0.9)
-  pe.Speed=NumberRange.new(50,100)
-  pe.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,3),NumberSequenceKeypoint.new(1,0)})
-  pe.Color=ColorSequence.new(Color3.fromRGB(200,100,255))
-  pe.Brightness=2
-  pe:Emit(80)
+ local orb=fx(Vector3.new(5,5,5),Color3.fromRGB(255,45,45),Enum.Material.Neon,0.08,Enum.PartType.Ball)
+ orb.CFrame=origin
+ local core=fx(Vector3.new(2.6,2.6,2.6),Color3.new(1,1,1),Enum.Material.Neon,0.2,Enum.PartType.Ball)
+ core.CFrame=origin
+ local att=Instance.new("Attachment",orb)
+ local em=Instance.new("ParticleEmitter",att)
+ em.Rate=40 em.Lifetime=NumberRange.new(0.25,0.55)
+ em.Speed=NumberRange.new(35,70) em.SpreadAngle=Vector2.new(45,45)
+ em.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.8),NumberSequenceKeypoint.new(1,0)})
+ em.Color=ColorSequence.new(Color3.fromRGB(255,60,60)) em.Brightness=2
+
+ local vel=dir*180
+ local t0=os.clock()
+ local conn
+ conn=R.Heartbeat:Connect(function()
+  local dt=R.Heartbeat:Wait and 0 or 0
+  local elapsed=os.clock()-t0
+  local pos=origin.Position+dir*(180*elapsed)
+  orb.CFrame=CFrame.new(pos)*CFrame.Angles(elapsed*6,elapsed*4,0)
+  core.CFrame=orb.CFrame
   for _,ob in ipairs(W:GetChildren()) do
-   if ob:IsA("BasePart") and not ob.Anchored and ob~=beam and ob~=core and ob~=boom then
-    if (ob.Position-origin.Position).Magnitude<80 then
-     pcall(function() ob.AssemblyLinearVelocity=origin.LookVector*280+Vector3.new(0,90,0) end)
+   if ob:IsA("BasePart") and not ob.Anchored and ob~=orb and ob~=core then
+    local df=ob.Position-orb.Position
+    if df.Magnitude<42 then
+     pcall(function() ob.AssemblyLinearVelocity=(df.Unit*220)+Vector3.new(0,60,0) end)
     end
    end
   end
-  task.delay(1.5,function()
-   armState="idle"
+  if elapsed>=5 then
+   conn:Disconnect()
+   orb:Destroy() core:Destroy()
+   applyPose("idle")
+  end
+ end)
+ task.delay(4.2,function()
+  if orb and orb.Parent then
+   T:Create(orb,TweenInfo.new(0.8),{Transparency=1,Size=Vector3.new(12,12,12)}):Play()
+   T:Create(core,TweenInfo.new(0.8),{Transparency=1}):Play()
+  end
+ end)
+end
+
+-- Fixed Hollow Purple: guaranteed beam + blast + upgraded cutscene
+local function firePurple()
+ applyPose("purple")
+ runCutscene({title="HOLLOW PURPLE",subtitle="虚式「茈」",duration=2.0,
+  startCF=CFrame.new(0,2.0,7.5)*CFrame.Angles(math.rad(-10),math.rad(180),0),
+  endCF=CFrame.new(-3.2,2.4,10.5)*CFrame.Angles(math.rad(-15),math.rad(160),math.rad(10)),
+  fovStart=72,fovEnd=38,shake=2.4,flash=Color3.fromRGB(200,100,255)})
+ sfx(9118822795,1,0.7)
+ task.delay(0.6,function()
+  local r=getRoot() if not r then applyPose("idle") return end
+  sfx(9118458734,1,1.2)
+  local origin=r.CFrame*CFrame.new(0,0.5,-20)
+  local beam=fx(Vector3.new(9,9,140),Color3.fromRGB(175,55,255),Enum.Material.Neon,0.08)
+  beam.CFrame=origin*CFrame.new(0,0,-65)
+  local core=fx(Vector3.new(4.2,4.2,144),Color3.fromRGB(255,230,255),Enum.Material.Neon,0.03)
+  core.CFrame=beam.CFrame
+  local boom=fx(Vector3.new(26,26,26),Color3.fromRGB(190,70,255),Enum.Material.Neon,0.18,Enum.PartType.Ball)
+  boom.CFrame=origin*CFrame.new(0,0,-130)
+  local ba=Instance.new("Attachment",boom)
+  local pe=Instance.new("ParticleEmitter",ba)
+  pe.Rate=0 pe.Lifetime=NumberRange.new(0.6,1.1)
+  pe.Speed=NumberRange.new(60,120)
+  pe.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,3.5),NumberSequenceKeypoint.new(1,0)})
+  pe.Color=ColorSequence.new(Color3.fromRGB(210,110,255))
+  pe.Brightness=2
+  pe:Emit(100)
+
+  for _,ob in ipairs(W:GetChildren()) do
+   if ob:IsA("BasePart") and not ob.Anchored and ob~=beam and ob~=core and ob~=boom then
+    if (ob.Position-origin.Position).Magnitude<95 then
+     pcall(function()
+      ob.AssemblyLinearVelocity=origin.LookVector*300+Vector3.new(0,95,0)
+     end)
+    end
+   end
+  end
+
+  task.delay(1.6,function()
    beam:Destroy() core:Destroy() boom:Destroy()
+   applyPose("idle")
   end)
  end)
 end
@@ -403,8 +471,7 @@ end
 local speedConn,speedOn=nil,false
 local function toggleSpeed(on)
  if St.Speed==on then return end
- St.Speed=on
- speedOn=on
+ St.Speed=on speedOn=on
  local h=getHum() if h then h.WalkSpeed=on and 90 or 16 end
  if on and not speedConn then
   speedConn=R.Heartbeat:Connect(function()
@@ -453,18 +520,14 @@ panel.Visible=false
 local dragging,dragInput,dragStart,startPos
 panel.InputBegan:Connect(function(input)
  if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-  dragging=true
-  dragStart=input.Position
-  startPos=panel.Position
+  dragging=true dragStart=input.Position startPos=panel.Position
   input.Changed:Connect(function()
    if input.UserInputState==Enum.UserInputState.End then dragging=false end
   end)
  end
 end)
 panel.InputChanged:Connect(function(input)
- if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then
-  dragInput=input
- end
+ if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then dragInput=input end
 end)
 UIS.InputChanged:Connect(function(input)
  if dragging and input==dragInput then
@@ -510,18 +573,23 @@ local function addBtn(name,cb,col)
  yOff=yOff+40
 end
 
-addToggle("Gojo Reference Rig + Skin",toggleSkin)
+local blueStop
+addToggle("Gojo Rig + Skin",toggleSkin)
 addToggle("Infinity",toggleInf)
-addToggle("Blue (Pull)",toggleBlue)
-addToggle("Red (Push)",toggleRed)
+addToggle("Blue (Pull)",function(on)
+ St.Blue=on
+ if on then blueStop=startBlue()
+ else if blueStop then blueStop() blueStop=nil end end
+end)
+addToggle("Red (Forward Blast)",function(on)
+ St.Red=on
+ if on then fireRed() end
+end)
 addToggle("Speed (90)",toggleSpeed)
 addBtn("Hollow Purple (Cutscene)",firePurple,Color3.fromRGB(120,40,190))
 addBtn("Blitz",blitz,Color3.fromRGB(25,95,170))
 
 LP.CharacterAdded:Connect(function()
  task.wait(0.6)
- if St.Skin then
-  St.Skin=false
-  toggleSkin(true)
- end
+ if St.Skin then St.Skin=false toggleSkin(true) end
 end)
